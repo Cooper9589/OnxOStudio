@@ -1,0 +1,47 @@
+name: Build
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: OnxOStudio-Windows
+          - os: ubuntu-22.04
+            name: OnxOStudio-Linux
+          - os: macos-latest
+            name: OnxOStudio-macOS
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Linux deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcairo2-dev libgirepository1.0-dev gir1.2-webkit2-4.1 python3-gi pkg-config
+      - name: Install
+        shell: bash
+        run: |
+          pip install pyinstaller pywebview
+          if [ "$RUNNER_OS" = "Linux" ]; then pip install pygobject; fi
+      - name: Build
+        shell: bash
+        run: |
+          SEP=":"; [ "$RUNNER_OS" = "Windows" ] && SEP=";"
+          ARGS=""
+          for f in index.html studio.js home.js auth.js lua_engine.js fengari-web.js character.js three.js logo.png icon.ico; do
+            [ -f "$f" ] && ARGS="$ARGS --add-data $f${SEP}."
+          done
+          pyinstaller --onefile --windowed --name OnxOStudio $ARGS app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*
